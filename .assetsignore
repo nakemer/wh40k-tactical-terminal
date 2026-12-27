@@ -1,0 +1,6 @@
+wrangler.toml
+README.md
+.assetsignore
+.git
+.wrangler
+node_modules
