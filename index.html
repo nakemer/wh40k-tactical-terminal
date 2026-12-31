@@ -1439,6 +1439,8 @@ select.mini { min-height: 30px; padding: 0 7px; border-radius: 7px; border: 1px 
 .strat-scen .ss-meta{font-size:11px;color:var(--gold)}
 .strat-limited{border-color:rgba(140,220,170,.65);background:linear-gradient(160deg,rgba(46,120,80,.28),rgba(217,180,95,.12) 55%,var(--panel))}
 .strat-limited .ss-meta{color:#bfe8cd}
+.strat-limited-ny{border-color:rgba(255,205,110,.7);background:linear-gradient(160deg,rgba(70,45,110,.34),rgba(255,150,70,.14) 55%,var(--panel))}
+.strat-nyline{display:inline-block;border:1px solid rgba(255,205,110,.65);border-radius:999px;padding:2px 10px;background:rgba(70,45,20,.5);color:#ffe9bd;font-size:11px}
 .strat-snowline{display:inline-block;border:1px solid rgba(170,220,255,.6);border-radius:999px;padding:2px 10px;background:rgba(40,70,110,.45);color:#dff2ff;font-size:11px}
 .strat-sec{margin:16px 0 4px;font-size:15px}
 .strat-win{text-align:center;padding:16px;border:1px solid rgba(217,180,95,.5);border-radius:14px;background:linear-gradient(160deg,rgba(217,180,95,.15),var(--panel));margin-top:10px}
@@ -6634,78 +6636,154 @@ Object.assign(window.WH, module.exports);
     outroWin: '风雪渐小，圣诞树的灯还亮着。混沌战帮退回冰原深处，哨站里有人哼起了古老的颂歌。平安夜，守住了。',
     outroLose: '圣诞树的灯在风雪中熄灭了。残部退回哨站内层——但只要还有一个人记得那点光，明年平安夜，树还会再亮起来。可以立即重试。'
   };
+  const STRAT_LIMITED_NY = {
+    id: 'newyear-bell', name: '跨年钟声 · 2027 跨年限定', mapId: 'hive',
+    f1: 'astra-militarum', f2: 'genestealer-cults',
+    rule: 'newyear', maxRounds: 5,
+    ruleName: '守住中央钟楼：钟楼每轮 +3 分（其余目标点 +2 分），5 回合倒计时，先到 10 分或全歼对方获胜；每回合开始钟声响起，我方存活单位各恢复 1 点耐伤（不超过上限，模型数同步）；第 5 回合零点烟火齐射，敌方每个存活单位受 2 点伤害（只结算一次）',
+    deployDx: [60, 0], vpTarget: 10,
+    badge: '🎆✦ 2027 跨年限定', firstClearCoins: 100, firstClearXp: 80,
+    objectives: [{ x: 640, y: 430, name: '🕛 中央钟楼', vp: 3, clock: true },
+      { x: 380, y: 190, name: '北侧尖塔', vp: 2 }, { x: 900, y: 660, name: '南侧广场', vp: 2 }],
+    story: '跨年夜，灰烬尖塔的中央钟楼将敲响新年的第一声。基因窃取者教派想在零点前夺下钟楼，把钟声换成他们的起义信号。星界军在广场与尖塔之间布防：守住钟楼，让这一声钟，准时响起。',
+    outroWin: '零点，钟声响彻巢都，烟火在尖塔上空炸开。教派退回下水道深处——新年到了，灰烬尖塔还亮着灯。',
+    outroLose: '钟楼在零点前沉寂下去，烟火照亮了空无一人的广场。但钟还在，明年跨年夜，还能再守一次。可以立即重试。'
+  };
+  const STRAT_LIMITEDS = [STRAT_LIMITED, STRAT_LIMITED_NY];
+  function stratLimitedById(id) { return STRAT_LIMITEDS.find(x => x.id === id) || null; }
+  function stratLimitedOf(g) { return g ? stratLimitedById(g.scenarioId) : null; }
   const STRAT_SNOW_LEVELS = [
     { name: '小雪', icon: '🌨', rangeMul: 0.9, hitMod: 0, flakes: 46, desc: '远程射程 90%' },
     { name: '大雪', icon: '❄️', rangeMul: 0.75, hitMod: -1, flakes: 96, desc: '远程射程 75%，射击命中 -1' },
     { name: '暴雪', icon: '🌪', rangeMul: 0.6, hitMod: -1, flakes: 160, desc: '远程射程 60%，射击命中 -1' }
   ];
-  function stratIsLimited(g) { return !!g && g.scenarioId === STRAT_LIMITED.id; }
+  function stratIsLimited(g) { return !!stratLimitedOf(g); }
   function stratSnowRoll(rng) {
     const r = rng ? rng() : Math.random();
     return { level: r < 0.4 ? 0 : r < 0.8 ? 1 : 2 };
   }
   // 当前雪势；旧存档/缺字段默认大雪，保证预览与结算读到同一口径
   function stratSnowOf(g) {
-    if (!stratIsLimited(g)) return null;
+    if (!g || g.scenarioId !== STRAT_LIMITED.id) return null;
     const lv = g.snow && Number.isInteger(g.snow.level) ? g.snow.level : 1;
     const base = STRAT_SNOW_LEVELS[Math.max(0, Math.min(2, lv))];
     return { level: Math.max(0, Math.min(2, lv)), name: base.name, icon: base.icon,
       rangeMul: base.rangeMul, hitMod: base.hitMod, flakes: base.flakes, desc: base.desc };
   }
   function stratSnowAdvance(g, rng) {
-    if (!stratIsLimited(g) || g.round > (g.maxRounds || 6)) return null;
+    if (!g || g.scenarioId !== STRAT_LIMITED.id || g.round > (g.maxRounds || 6)) return null;
     g.snow = stratSnowRoll(rng);
     const sn = stratSnowOf(g);
     g.log.unshift(`${sn.icon} 第 ${g.round} 轮天气：${sn.name}（${sn.desc}；近战不受影响）。`);
     return sn;
   }
+  function stratNyState(g) {
+    if (!g.ny || typeof g.ny !== 'object' || Array.isArray(g.ny)) g.ny = { bellRounds: [], fireworks: false };
+    if (!Array.isArray(g.ny.bellRounds)) g.ny.bellRounds = [];
+    g.ny.fireworks = !!g.ny.fireworks;
+    return g.ny;
+  }
+  // 跨年钟声：每回合开始钟声回血；第5回合零点烟火。幂等（bellRounds/fireworks 标记），动画/跳过/瞬间同一口径
+  function stratNyRoundStart(g) {
+    if (!g || g.scenarioId !== STRAT_LIMITED_NY.id || g.winner !== null) return null;
+    const round = Math.min(g.round || 1, STRAT_LIMITED_NY.maxRounds);
+    if ((g.round || 1) > STRAT_LIMITED_NY.maxRounds) return null;
+    const st = stratNyState(g);
+    let healed = 0, fireDmg = 0, fireKills = 0;
+    if (st.bellRounds.indexOf(round) < 0) {
+      st.bellRounds.push(round);
+      g.units.filter(u => u.alive && u.side === 0).forEach(u => {
+        if (u.wounds < u.maxWounds) { u.wounds += 1; healed += 1; u.models = Math.max(1, Math.min(u.maxModels || u.models, Math.ceil(u.wounds / u.stats.w))); }
+      });
+      g.log.unshift(`🔔 跨年钟声第 ${round}/${STRAT_LIMITED_NY.maxRounds} 响：我方士气回升，存活单位各恢复 1 点耐伤${healed ? '（实际恢复 ' + healed + ' 点）' : '（全军满状态）'}。`);
+    }
+    if (round >= STRAT_LIMITED_NY.maxRounds && !st.fireworks) {
+      st.fireworks = true;
+      g.units.filter(u => u.alive && u.side === 1).forEach(u => {
+        const d = Math.min(2, u.wounds); fireDmg += d; u.wounds -= d;
+        u.models = Math.max(0, Math.ceil(u.wounds / u.stats.w));
+        if (u.wounds <= 0) { u.alive = false; u.models = 0; fireKills += 1; }
+      });
+      g.log.unshift(`🎆 零点烟火齐射：敌方每个存活单位受 2 点伤害（合计 ${fireDmg} 点${fireKills ? '，全歼 ' + fireKills + ' 个单位' : ''}）。`);
+      stratCheckWin(g);
+    }
+    return { round, healed, fireDmg, fireKills, fireworks: st.fireworks };
+  }
+  function stratLimitedRoundAdvance(g, rng) {
+    if (!g) return null;
+    if (g.scenarioId === STRAT_LIMITED.id) return stratSnowAdvance(g, rng);
+    if (g.scenarioId === STRAT_LIMITED_NY.id) return stratNyRoundStart(g);
+    return null;
+  }
   /* 限定关卡进度（localStorage wh40k:strategyLimited，损坏容错；
      与战役链进度分开存，重置战役不清除限定徽章） */
-  function stratLimitedDefault() { return { cleared: {}, plays: 0, wins: 0, best: null }; }
+  function stratLimitedDefault() { return { cleared: {}, plays: 0, wins: 0, best: null, stats: {} }; }
+  function stratLimitedStatDefault() { return { plays: 0, wins: 0, best: null }; }
+  function stratLimitedSanitizeBest(b) {
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return null;
+    return { vp: [+(Array.isArray(b.vp) ? b.vp[0] : 0) || 0, +(Array.isArray(b.vp) ? b.vp[1] : 0) || 0],
+      rounds: +b.rounds || 0, alive: +b.alive || 0 };
+  }
   function stratLimitedProgress() {
     let raw = null;
     try { raw = Store.get('strategyLimited', null); } catch (e) { raw = null; }
     const p = stratLimitedDefault();
+    STRAT_LIMITEDS.forEach(x => { p.stats[x.id] = stratLimitedStatDefault(); });
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return p;
     if (raw.cleared && typeof raw.cleared === 'object' && !Array.isArray(raw.cleared)) {
       Object.keys(raw.cleared).forEach(id => {
         const c = raw.cleared[id];
-        if (id === STRAT_LIMITED.id && c && typeof c === 'object')
+        if (stratLimitedById(id) && c && typeof c === 'object')
           p.cleared[id] = { date: typeof c.date === 'string' ? c.date : '' };
       });
     }
-    p.plays = Math.max(0, Math.floor(+raw.plays) || 0);
-    p.wins = Math.max(0, Math.floor(+raw.wins) || 0);
-    if (raw.best && typeof raw.best === 'object' && !Array.isArray(raw.best))
-      p.best = { vp: [+(Array.isArray(raw.best.vp) ? raw.best.vp[0] : 0) || 0,
-        +(Array.isArray(raw.best.vp) ? raw.best.vp[1] : 0) || 0],
-        rounds: +raw.best.rounds || 0, alive: +raw.best.alive || 0 };
+    // 旧版顶层 plays/wins/best = 雪夜防线；新版 stats 按关卡分开，顶层继续镜像雪夜防线兼容旧版
+    const snow = p.stats[STRAT_LIMITED.id];
+    snow.plays = Math.max(0, Math.floor(+raw.plays) || 0);
+    snow.wins = Math.max(0, Math.floor(+raw.wins) || 0);
+    snow.best = stratLimitedSanitizeBest(raw.best);
+    if (raw.stats && typeof raw.stats === 'object' && !Array.isArray(raw.stats)) {
+      STRAT_LIMITEDS.forEach(x => {
+        const st = raw.stats[x.id];
+        if (st && typeof st === 'object' && !Array.isArray(st)) {
+          p.stats[x.id] = { plays: Math.max(0, Math.floor(+st.plays) || 0),
+            wins: Math.max(0, Math.floor(+st.wins) || 0), best: stratLimitedSanitizeBest(st.best) };
+        }
+      });
+    }
+    p.plays = snow.plays; p.wins = snow.wins; p.best = snow.best;
     return p;
   }
-  function stratLimitedSave(p) { try { Store.set('strategyLimited', p); } catch (e) {} return p; }
+  function stratLimitedSave(p) {
+    const snow = (p.stats && p.stats[STRAT_LIMITED.id]) || stratLimitedStatDefault();
+    p.plays = snow.plays; p.wins = snow.wins; p.best = snow.best;
+    try { Store.set('strategyLimited', p); } catch (e) {} return p;
+  }
   // 结算一局限定关卡：首通只发一次（g.limitedRecorded + 已存 cleared 双重幂等）
   function stratLimitedRecord(g) {
-    if (!stratIsLimited(g) || g.winner === null || g.limitedRecorded) return null;
+    const lim = stratLimitedOf(g);
+    if (!lim || g.winner === null || g.limitedRecorded) return null;
     g.limitedRecorded = true;
     const p = stratLimitedProgress();
-    p.plays += 1;
+    const st = p.stats[lim.id] || (p.stats[lim.id] = stratLimitedStatDefault());
+    st.plays += 1;
     let firstClear = false;
     if (g.winner === 0) {
-      p.wins += 1;
-      firstClear = !p.cleared[STRAT_LIMITED.id];
-      if (firstClear) p.cleared[STRAT_LIMITED.id] = { date: new Date().toISOString().slice(0, 10) };
+      st.wins += 1;
+      firstClear = !p.cleared[lim.id];
+      if (firstClear) p.cleared[lim.id] = { date: new Date().toISOString().slice(0, 10) };
       const alive = g.units.filter(u => u.alive && u.side === 0).length;
       const rec = { vp: [g.vp[0], g.vp[1]], rounds: Math.min(g.round, g.maxRounds || 6), alive };
-      if (!p.best || (rec.vp[0] - rec.vp[1]) > (p.best.vp[0] - p.best.vp[1])
-        || ((rec.vp[0] - rec.vp[1]) === (p.best.vp[0] - p.best.vp[1]) && rec.alive > p.best.alive)) p.best = rec;
+      if (!st.best || (rec.vp[0] - rec.vp[1]) > (st.best.vp[0] - st.best.vp[1])
+        || ((rec.vp[0] - rec.vp[1]) === (st.best.vp[0] - st.best.vp[1]) && rec.alive > st.best.alive)) st.best = rec;
     }
     stratLimitedSave(p);
-    const result = { firstClear, progress: p };
-    g.limitedResult = { firstClear };
+    const result = { firstClear, progress: p, limited: lim };
+    g.limitedResult = { firstClear, id: lim.id };
     return result;
   }
   function stratMapById(id) { return STRAT_MAPS.find(m => m.id === id) || STRAT_MAPS[0]; }
-  function stratScenarioById(id) { return STRAT_SCENARIOS.find(s => s.id === id) || (id === STRAT_LIMITED.id ? STRAT_LIMITED : null); }
+  function stratScenarioById(id) { return STRAT_SCENARIOS.find(s => s.id === id) || stratLimitedById(id); }
   let stratSetupMapId = 'verdant'; // 开局页选中的地图（未开局时图例/地形判定用）
   let stratSetupF1 = 'space-marines', stratSetupF2 = 'orks';
   let stratSetupMode = 'budget'; // budget=点数预算自动配队 / army=用我的军表
@@ -6718,7 +6796,7 @@ Object.assign(window.WH, module.exports);
     if (ui.strategy) return 'verdant'; // 旧存档无地图字段
     return stratSetupMapId;
   }
-  function stratObjectives(g) { if (stratIsLimited(g)) return STRAT_LIMITED.objectives; return stratMapById(g ? (g.mapId || 'verdant') : stratCurrentMapId()).objectives; }
+  function stratObjectives(g) { const lim = stratLimitedOf(g); if (lim) return lim.objectives; return stratMapById(g ? (g.mapId || 'verdant') : stratCurrentMapId()).objectives; }
   function stratScenarioOf(g) { return g && g.scenarioId ? stratScenarioById(g.scenarioId) : null; }
   /* ---------- 战役链进度（localStorage，损坏容错） ---------- */
   function stratCampaignDefault() { return { cleared: [], streak: 0, bestStreak: 0, best: {}, completedAll: false, hardCleared: [], hardStreak: 0, bestHardStreak: 0, hardBest: {}, completedHardAll: false }; }
@@ -7488,30 +7566,34 @@ Object.assign(window.WH, module.exports);
     const legNames = units.filter(u => u.legendary).map(u => u.name);
     if (legNames.length) rewardNote += '传奇登场：' + legNames.join('、') + '（6" 专属光环 + 每局 1 次计策，选中传奇可在信息卡发动）。';
     const snow = (scen && scen.rule === 'snowline') ? stratSnowRoll(opts.rng) : null;
+    const ny = (scen && scen.rule === 'newyear') ? { bellRounds: [], fireworks: false } : null;
     if (snow) {
       const sn0 = STRAT_SNOW_LEVELS[snow.level];
       rewardNote += `第 1 轮天气：${sn0.icon} ${sn0.name}（${sn0.desc}）。增益券禁用、老兵只记战绩（与战役口径一致）。`;
     }
+    if (ny) rewardNote += `跨年倒计时 5 回合：每回合钟声我方存活单位各恢复 1 点耐伤，第 5 回合零点烟火对敌方每个存活单位造成 2 点伤害。增益券禁用、老兵只记战绩（与战役口径一致）。`;
     const rosterInfo = (roster1 && roster2) ? {
       mode: opts.mode || 'budget', budget: opts.budget || roster1.budget || null,
       totals: [roster1.total, roster2.total],
       armyName: roster1.armyName || null,
       rosters: [roster1, roster2]
     } : null;
-    return {
+    const game = {
       f1: roster1 ? roster1.factionId : f1.id, f2: f2.id, mapId: map.id, scenarioId: scen ? scen.id : null,
       rosterInfo,
-      campaignChapter, campaignRecorded: false, limitedRecorded: false, snow, hardMode, vpTargets,
+      campaignChapter, campaignRecorded: false, limitedRecorded: false, snow, ny, hardMode, vpTargets,
       conquest: opts.conquest ? { regionId: opts.conquest.regionId, recorded: false } : null, conquestResult: null,
-      vpTarget, maxRounds: 6,
+      vpTarget, maxRounds: (scen && scen.maxRounds) || 6,
       round: 1, turn: 0, vp: [0, 0], units,
       log: [opts.conquest ? `🗺️ 失落世界征服「${conqRegionById(opts.conquest.regionId) ? conqRegionById(opts.conquest.regionId).name : ''}」：${f1.name} 战团（${rosterInfo ? rosterInfo.totals[0] : ''} pts 编制）进攻 ${f2.name} 守军（${rosterInfo ? rosterInfo.totals[1] : ''} pts）在${map.planet}。占领目标点得分，先到 ${vpTarget} 分或全歼对方获胜；战后伤亡将扣减战团编制。${rewardNote}`
-        : scen ? `${campaignChapter !== null ? '灰烬远征 第 ' + (campaignChapter + 1) + '/' + STRAT_SCENARIOS.length + ' 关「' : scen.rule === 'snowline' ? '平安夜限定「' : '预演战役「'}${scen.name}」${hardMode ? '（困难模式）' : ''}开始。${scen.ruleName}。${rewardNote}`
+        : scen ? `${campaignChapter !== null ? '灰烬远征 第 ' + (campaignChapter + 1) + '/' + STRAT_SCENARIOS.length + ' 关「' : scen.rule === 'snowline' ? '平安夜限定「' : scen.rule === 'newyear' ? '跨年限定「' : '预演战役「'}${scen.name}」${hardMode ? '（困难模式）' : ''}开始。${scen.ruleName}。${rewardNote}`
         : rosterInfo
           ? `${factionById(rosterInfo.rosters[0].factionId).name}（${rosterInfo.totals[0]} pts${rosterInfo.armyName ? ' · 军表「' + rosterInfo.armyName + '」' : ''}）与 ${f2.name}（${rosterInfo.totals[1]} pts）在${map.planet}（${map.type}）遭遇。占领目标点得分，先到 ${vpTarget} 分或全歼对方获胜。`
           : `${f1.name} 与 ${f2.name} 在${map.planet}（${map.type}）遭遇。占领目标点得分，先到 ${vpTarget} 分或全歼对方获胜。${rewardNote}`],
       winner: null
     };
+    if (ny) stratNyRoundStart(game);
+    return game;
   }
   function stratSave() { if (ui.strategy) Store.set('strategy', ui.strategy); }
   function stratDist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
@@ -7612,7 +7694,7 @@ Object.assign(window.WH, module.exports);
         const pts = (scen && scen.rule === 'hold' && c === 0) ? 4 : (obj.vp || 2);
         g.vp[c] += pts;
         try { metaOnObjective(c); } catch (e) {}
-        g.log.unshift(`${c === 0 ? factionById(g.f1).name : factionById(g.f2).name} 控制「${obj.name}」，+${pts} 分${pts === 4 ? '（坚守翻倍）' : obj.tree ? '（圣诞树守住了）' : ''}。`);
+        g.log.unshift(`${c === 0 ? factionById(g.f1).name : factionById(g.f2).name} 控制「${obj.name}」，+${pts} 分${pts === 4 ? '（坚守翻倍）' : obj.tree ? '（圣诞树守住了）' : obj.clock ? '（钟楼守住了）' : ''}。`);
       }
     });
   }
@@ -7637,9 +7719,9 @@ Object.assign(window.WH, module.exports);
       const rec = stratCampaignRecord(g);
       const limRec = stratLimitedRecord(g);
       if (limRec && g.winner === 0) g.log.unshift(limRec.firstClear
-        ? `🎄✦ 平安夜限定首通！获得限定徽章 ${STRAT_LIMITED.badge}，额外 ${STRAT_LIMITED.firstClearCoins} 荣誉币 + ${STRAT_LIMITED.firstClearXp} 经验。`
-        : '🎄 雪夜防线重玩获胜（首通徽章与奖励不重复发放）。');
-      else if (limRec) g.log.unshift('🎄 圣诞树的灯熄灭了……可立即重试雪夜防线。');
+        ? `${limRec.limited.badge} 首通！获得限定徽章 ${limRec.limited.badge}，额外 ${limRec.limited.firstClearCoins} 荣誉币 + ${limRec.limited.firstClearXp} 经验。`
+        : `${limRec.limited.name} 重玩获胜（首通徽章与奖励不重复发放）。`);
+      else if (limRec) g.log.unshift(limRec.limited.id === STRAT_LIMITED_NY.id ? '🕛 钟楼沉寂了……可立即重试跨年钟声。' : '🎄 圣诞树的灯熄灭了……可立即重试雪夜防线。');
       if (rec && rec.hard && g.winner === 0) {
         g.log.unshift(rec.firstHardClear
           ? `困难首通！获得限定徽章 ${STRAT_SCENARIOS[g.campaignChapter].hardBadge}，困难连胜 ${rec.progress.hardStreak}。`
@@ -7735,7 +7817,7 @@ Object.assign(window.WH, module.exports);
     stratAiTurn(g, rng);
     stratScoreRound(g);
     g.round += 1;
-    stratSnowAdvance(g, rng);
+    stratLimitedRoundAdvance(g, rng);
     stratExpireLegBuffs(g);
     g.units.forEach(u => { u.moved = false; u.attacked = false; });
     stratCheckWin(g);
@@ -7775,7 +7857,7 @@ Object.assign(window.WH, module.exports);
       finish() {
         stratScoreRound(g); // 与瞬间结算口径一致
         g.round += 1;
-        stratSnowAdvance(g, rand); // 天气在回合开始定下，动画/跳过/瞬间一致
+        stratLimitedRoundAdvance(g, rand); // 天气在回合开始定下，动画/跳过/瞬间一致
         stratExpireLegBuffs(g);
         g.units.forEach(u => { u.moved = false; u.attacked = false; });
         stratCheckWin(g);
@@ -8396,6 +8478,46 @@ Object.assign(window.WH, module.exports);
     });
     x.restore();
   }
+  // 跨年限定：中央钟楼（程序绘制）+ 烟火
+  function stratDrawClock(x, o, col) {
+    const t = stratNow() / 1000;
+    x.save(); x.translate(o.x, o.y);
+    const glow = x.createRadialGradient(0, -20, 4, 0, -20, 86);
+    glow.addColorStop(0, 'rgba(255,205,110,.34)'); glow.addColorStop(1, 'rgba(255,205,110,0)');
+    x.fillStyle = glow; x.beginPath(); x.arc(0, -20, 86, 0, 7); x.fill();
+    // 烟火（确定性伪随机位置，闪烁）
+    const fwCols = ['#ffd34d', '#ff7ab0', '#5ac8ff', '#7dff8a', '#c07bff'];
+    for (let b = 0; b < 5; b++) {
+      const bx = Math.sin(b * 2.7) * 62, by = -86 - (b % 3) * 18, phase = (t * 0.45 + b * 0.23) % 1;
+      const r = 6 + phase * 22;
+      x.globalAlpha = Math.max(0, 1 - phase) * 0.9; x.strokeStyle = fwCols[b]; x.lineWidth = 2;
+      for (let i = 0; i < 10; i++) {
+        const a = i * Math.PI / 5 + b;
+        x.beginPath(); x.moveTo(bx + Math.cos(a) * r * 0.45, by + Math.sin(a) * r * 0.45);
+        x.lineTo(bx + Math.cos(a) * r, by + Math.sin(a) * r); x.stroke();
+      }
+    }
+    x.globalAlpha = 1;
+    // 塔身
+    x.fillStyle = '#4a4238'; x.fillRect(-20, -38, 40, 76);
+    x.fillStyle = '#5d5346'; x.fillRect(-20, -38, 12, 76);
+    x.strokeStyle = col; x.lineWidth = 2; x.strokeRect(-20, -38, 40, 76);
+    x.fillStyle = '#2e2a33'; x.beginPath(); x.moveTo(-27, -38); x.lineTo(0, -66); x.lineTo(27, -38); x.closePath(); x.fill();
+    x.strokeStyle = 'rgba(255,205,110,.8)'; x.stroke();
+    x.fillStyle = '#ffd34d'; x.beginPath(); x.arc(0, -70, 4, 0, 7); x.fill();
+    // 钟面（指针指向零点附近，随时间微摆）
+    x.fillStyle = '#f7ecd2'; x.beginPath(); x.arc(0, -18, 16, 0, 7); x.fill();
+    x.strokeStyle = '#8a6a2a'; x.lineWidth = 2.6; x.stroke();
+    x.strokeStyle = '#333'; x.lineWidth = 2.2; x.lineCap = 'round';
+    const sway = Math.sin(t * 1.6) * 0.08;
+    x.beginPath(); x.moveTo(0, -18); x.lineTo(Math.sin(sway) * 8, -18 - Math.cos(sway) * 8); x.stroke();
+    x.beginPath(); x.moveTo(0, -18); x.lineTo(Math.sin(sway * 2) * 12, -18 - Math.cos(sway * 2) * 12); x.stroke();
+    x.fillStyle = '#8a6a2a'; x.beginPath(); x.arc(0, -18, 2.4, 0, 7); x.fill();
+    // 拱门与窗光
+    x.fillStyle = 'rgba(255,190,90,.92)'; x.fillRect(-5, 12, 10, 14); x.fillRect(-14, -2, 7, 9); x.fillRect(7, -2, 7, 9);
+    x.fillStyle = '#241f1a'; x.beginPath(); x.arc(0, 38, 9, Math.PI, 0); x.lineTo(9, 38); x.lineTo(-9, 38); x.closePath(); x.fill();
+    x.restore();
+  }
   let stratSnowRaf = 0, stratSnowLast = 0;
   function stratDrawSnow(x, g) {
     const sn = stratSnowOf(g);
@@ -8445,6 +8567,7 @@ Object.assign(window.WH, module.exports);
       x.strokeStyle = col; x.lineWidth = 3; x.setLineDash([12, 9]);
       x.beginPath(); x.arc(o.x, o.y, 78, 0, 7); x.stroke(); x.setLineDash([]);
       if (o.tree) { stratDrawTree(x, o, col); }
+      else if (o.clock) { stratDrawClock(x, o, col); }
       else {
         x.fillStyle = 'rgba(0,0,0,.55)'; x.beginPath(); x.arc(o.x, o.y, 17, 0, 7); x.fill();
         x.strokeStyle = col; x.lineWidth = 2.6; x.beginPath(); x.arc(o.x, o.y, 17, 0, 7); x.stroke();
@@ -8453,7 +8576,7 @@ Object.assign(window.WH, module.exports);
       }
       x.font = 'bold 15px sans-serif';
       x.fillStyle = 'rgba(0,0,0,.6)';
-      const oLabel = o.tree ? o.name + ' · +' + (o.vp || 2) + '分/轮' : o.name;
+      const oLabel = (o.tree || o.clock) ? o.name + ' · +' + (o.vp || 2) + '分/轮' : o.name;
       const tw = x.measureText(oLabel).width + 16;
       x.fillRect(o.x - tw / 2, o.y + 84, tw, 24);
       x.fillStyle = '#f3e2ae'; x.fillText(oLabel, o.x, o.y + 97);
@@ -8614,7 +8737,15 @@ Object.assign(window.WH, module.exports);
           <p>${esc(STRAT_LIMITED.story)}</p>
           <p class="ss-meta">规则：中央🎄圣诞树每轮 +3 分，其余目标点 +2 分，先到 10 分或全歼对方获胜（6 轮）。每回合随机雪势：🌨 小雪远程射程 90%；❄️ 大雪射程 75% 且射击命中 -1；🌪 暴雪射程 60% 且射击命中 -1（近战不受影响，命中修正与地形/光环叠加后钳制 ±1）。冰面/针叶林/冰脊等地形规则照常。</p>
           <p class="ss-meta">首通奖励：限定徽章 ${esc(STRAT_LIMITED.badge)} + ${STRAT_LIMITED.firstClearCoins} 荣誉币 + ${STRAT_LIMITED.firstClearXp} 经验（只发一次）${lp.best ? ` · 最佳成绩 ${lp.best.vp[0]}:${lp.best.vp[1]} · ${lp.best.rounds} 轮 · 存活 ${lp.best.alive} 单位` : ''}${lp.plays ? ` · 已挑战 ${lp.plays} 次，获胜 ${lp.wins} 次` : ''}。增益券禁用、老兵只记战绩（与战役口径一致），不影响战役链进度。</p>
-          <div class="strat-actions" style="margin-top:6px"><button class="btn primary" data-action="strat-limited-start">${lc ? '再次挑战雪夜防线' : '🎄 开始雪夜防线'}</button></div></div>`; })()}
+          <div class="strat-actions" style="margin-top:6px"><button class="btn primary" data-action="strat-limited-start" data-id="${STRAT_LIMITED.id}">${lc ? '再次挑战雪夜防线' : '🎄 开始雪夜防线'}</button></div></div>`; })()}
+        <h2 class="strat-sec">🎆 跨年限定</h2>
+        ${(() => { const lp = stratLimitedProgress(); const lc = lp.cleared[STRAT_LIMITED_NY.id]; const st = lp.stats[STRAT_LIMITED_NY.id] || { plays: 0, wins: 0, best: null };
+          return `<div class="strat-scen strat-limited strat-limited-ny"><h3>🎆 ${esc(STRAT_LIMITED_NY.name)} ${lc ? '<span class="ss-badge hard-badge">✅ 已首通 · ' + esc(STRAT_LIMITED_NY.badge) + '</span>' : '<span class="ss-badge">限定徽章待领取</span>'}</h3>
+          <div class="ss-meta">🏙 灰烬尖塔（巢都世界）· ${esc(factionById(STRAT_LIMITED_NY.f1).name)} VS ${esc(factionById(STRAT_LIMITED_NY.f2).name)} · 固定编成，可重复挑战</div>
+          <p>${esc(STRAT_LIMITED_NY.story)}</p>
+          <p class="ss-meta">规则：守中央🕛钟楼，钟楼每轮 +3 分，其余目标点 +2 分，5 回合倒计时，先到 10 分或全歼对方获胜。每回合开始🔔钟声响起，我方存活单位各恢复 1 点耐伤（不超过上限）；第 5 回合🎆零点烟火齐射，敌方每个存活单位受 2 点伤害（只结算一次）。巢都地形规则照常。</p>
+          <p class="ss-meta">首通奖励：限定徽章 ${esc(STRAT_LIMITED_NY.badge)} + ${STRAT_LIMITED_NY.firstClearCoins} 荣誉币 + ${STRAT_LIMITED_NY.firstClearXp} 经验（只发一次）${st.best ? ` · 最佳成绩 ${st.best.vp[0]}:${st.best.vp[1]} · ${st.best.rounds} 轮 · 存活 ${st.best.alive} 单位` : ''}${st.plays ? ` · 已挑战 ${st.plays} 次，获胜 ${st.wins} 次` : ''}。增益券禁用、老兵只记战绩（与战役口径一致），不影响战役链进度。</p>
+          <div class="strat-actions" style="margin-top:6px"><button class="btn primary" data-action="strat-limited-start" data-id="${STRAT_LIMITED_NY.id}">${lc ? '再次挑战跨年钟声' : '🎆 开始跨年钟声'}</button></div></div>`; })()}
         <h2 class="strat-sec">战役链 · 灰烬远征</h2>
         <p class="strat-help">六关串联的远征：从维尔丹特的麦田打到锻炉星的熔炉之心。赢一关解锁下一关并带入战役奖励；普通通关该关后解锁其困难模式（敌军强化+专属规则，首通限定金徽章）。普通/困难连胜分别计数，困难失败不影响普通进度与普通连胜。增益券在战役（含困难）禁用，老兵只记战绩。自由对局不受战役进度影响。</p>
         ${campaignHead}
@@ -8650,11 +8781,12 @@ Object.assign(window.WH, module.exports);
       }
       let limitedHtml = '';
       if (stratIsLimited(g)) {
-        const lr = g.limitedResult || {};
-        limitedHtml = `<p>${esc(g.winner === 0 ? STRAT_LIMITED.outroWin : STRAT_LIMITED.outroLose)}</p>`
+        const lim = stratLimitedOf(g); const lr = g.limitedResult || {};
+        limitedHtml = `<p>${esc(g.winner === 0 ? lim.outroWin : lim.outroLose)}</p>`
           + (g.winner === 0
-            ? `<p class="sp-sub"><span class="hard-badge">${esc(STRAT_LIMITED.badge)}</span> ${lr.firstClear ? `平安夜限定首通！限定徽章已获得，额外 ${STRAT_LIMITED.firstClearCoins} 荣誉币 + ${STRAT_LIMITED.firstClearXp} 经验已结算` : '重玩获胜（首通徽章与奖励不重复发放）'}</p>`
-            : `<p class="sp-sub">圣诞树的灯熄灭了，可立即重试雪夜防线；首通徽章 ${esc(STRAT_LIMITED.badge)} 仍在等你。</p>`);
+            ? `<p class="sp-sub"><span class="hard-badge">${esc(lim.badge)}</span> ${lr.firstClear ? `限定首通！限定徽章已获得，额外 ${lim.firstClearCoins} 荣誉币 + ${lim.firstClearXp} 经验已结算` : '重玩获胜（首通徽章与奖励不重复发放）'}</p>`
+            : `<p class="sp-sub">${lim.id === STRAT_LIMITED_NY.id ? '钟楼沉寂了，可立即重试跨年钟声' : '圣诞树的灯熄灭了，可立即重试雪夜防线'}；首通徽章 ${esc(lim.badge)} 仍在等你。</p>`)
+          + `<div class="strat-actions"><button class="btn primary" data-action="strat-limited-start" data-id="${lim.id}">${g.winner === 0 ? '再次挑战' : '立即重试'}${lim.id === STRAT_LIMITED_NY.id ? '跨年钟声' : '雪夜防线'}</button><button class="btn" data-action="strat-new">回战略地图</button></div>`;
       }
       let conquestHtml = '';
       if (g.conquest) {
@@ -8665,9 +8797,9 @@ Object.assign(window.WH, module.exports);
           + `<div class="strat-actions"><a class="btn primary" href="#/conquest">回战团运营页补给整编</a><button class="btn" data-action="strat-new">回战略地图</button></div>`;
       }
       panel = `<div class="strat-win"><h2>${g.winner === -1 ? '战局平局' : esc(factionById(g.winner === 0 ? g.f1 : g.f2).name) + ' 获胜！'}</h2>
-        <p class="sp-sub">最终比分 ${g.vp[0]} : ${g.vp[1]} · 第 ${Math.min(g.round, g.maxRounds || 6)} 轮${campScen ? ' · 灰烬远征第 ' + (g.campaignChapter + 1) + '/' + STRAT_SCENARIOS.length + ' 关' + (g.hardMode ? '（困难）' : '') : stratIsLimited(g) ? ' · 🎄 平安夜限定「雪夜防线」' : g.conquest ? ' · 🗺️ 失落世界征服「' + esc(conqRegionById(g.conquest.regionId) ? conqRegionById(g.conquest.regionId).name : '') + '」' : ''}</p>
+        <p class="sp-sub">最终比分 ${g.vp[0]} : ${g.vp[1]} · 第 ${Math.min(g.round, g.maxRounds || 6)} 轮${campScen ? ' · 灰烬远征第 ' + (g.campaignChapter + 1) + '/' + STRAT_SCENARIOS.length + ' 关' + (g.hardMode ? '（困难）' : '') : stratIsLimited(g) ? ' · ' + esc(stratLimitedOf(g).name) : g.conquest ? ' · 🗺️ 失落世界征服「' + esc(conqRegionById(g.conquest.regionId) ? conqRegionById(g.conquest.regionId).name : '') + '」' : ''}</p>
         ${campHtml}${limitedHtml}${conquestHtml}
-        ${campScen || g.conquest ? '' : '<div class="strat-actions"><button class="btn primary" data-action="strat-rematch">再来一局</button><button class="btn" data-action="strat-new">换势力重开</button></div>'}</div>`;
+        ${campScen || g.conquest || stratIsLimited(g) ? '' : '<div class="strat-actions"><button class="btn primary" data-action="strat-rematch">再来一局</button><button class="btn" data-action="strat-new">换势力重开</button></div>'}</div>`;
     } else if (sel && tgt && tgt.side === 1) {
       const inRange = stratDist(sel, tgt) <= stratRangeEff(sel);
       const prev = inRange && !sel.attacked ? stratPreview(sel, tgt) : null;
@@ -8692,15 +8824,15 @@ Object.assign(window.WH, module.exports);
     } else {
       const ready = g.units.filter(u => u.alive && u.side === 0 && !u.attacked).length;
       panel = `<div class="strat-panel"><h3>第 ${g.round} 轮 · ${esc(f1.name)} 行动</h3>
-        <div class="sp-sub">还有 ${ready} 个单位可攻击。点选地图上的己方单位开始指挥；占领目标点每轮 +2 分${stratScenarioOf(g) && stratScenarioOf(g).rule === 'hold' ? '（我方翻倍 +4）' : ''}${stratIsLimited(g) ? '，中央🎄圣诞树每轮 +3 分' : ''}。</div></div>`;
+        <div class="sp-sub">还有 ${ready} 个单位可攻击。点选地图上的己方单位开始指挥；占领目标点每轮 +2 分${stratScenarioOf(g) && stratScenarioOf(g).rule === 'hold' ? '（我方翻倍 +4）' : ''}${stratIsLimited(g) ? (stratLimitedOf(g).rule === 'newyear' ? '，中央🕛钟楼每轮 +3 分' : '，中央🎄圣诞树每轮 +3 分') : ''}。</div></div>`;
     }
     return `<div class="page strat-wrap">
       <div class="strat-head"><h1>⚔ ${esc(stratMapById(g.mapId || 'verdant').planet)}</h1>
-        <span class="tiny muted">${esc(stratMapById(g.mapId || 'verdant').type)}${stratScenarioOf(g) ? ' · ' + ((g.campaignChapter !== null && g.campaignChapter !== undefined) ? '灰烬远征第 ' + (g.campaignChapter + 1) + '/' + STRAT_SCENARIOS.length + ' 关「' : stratIsLimited(g) ? '平安夜限定「' : '预演战役「') + esc(stratScenarioOf(g).name) + '」' : ''} ${g.hardMode ? ' · ⚔ 困难模式' : ''}${g.conquest ? ' · 🗺️ 失落世界征服「' + esc(conqRegionById(g.conquest.regionId) ? conqRegionById(g.conquest.regionId).name : '') + '」' : ''} · ${g.vpTargets && g.vpTargets[0] !== g.vpTargets[1] ? '我方先到 ' + g.vpTargets[0] + ' 分 / 敌方先到 ' + g.vpTargets[1] + ' 分' : '先到 ' + (g.vpTarget || 10) + ' 分'}</span>
+        <span class="tiny muted">${esc(stratMapById(g.mapId || 'verdant').type)}${stratScenarioOf(g) ? ' · ' + ((g.campaignChapter !== null && g.campaignChapter !== undefined) ? '灰烬远征第 ' + (g.campaignChapter + 1) + '/' + STRAT_SCENARIOS.length + ' 关「' : stratIsLimited(g) ? (stratLimitedOf(g).rule === 'newyear' ? '跨年限定「' : '平安夜限定「') : '预演战役「') + esc(stratScenarioOf(g).name) + '」' : ''} ${g.hardMode ? ' · ⚔ 困难模式' : ''}${g.conquest ? ' · 🗺️ 失落世界征服「' + esc(conqRegionById(g.conquest.regionId) ? conqRegionById(g.conquest.regionId).name : '') + '」' : ''} · ${g.vpTargets && g.vpTargets[0] !== g.vpTargets[1] ? '我方先到 ' + g.vpTargets[0] + ' 分 / 敌方先到 ' + g.vpTargets[1] + ' 分' : '先到 ' + (g.vpTarget || 10) + ' 分'}</span>
         <div class="strat-score"><b style="color:#8fc2ff">${esc(f1.name)} ${g.vp[0]}</b><b>第 ${Math.min(g.round, g.maxRounds || 6)}/${g.maxRounds || 6} 轮</b><b style="color:#ff9aa4">${g.vp[1]} ${esc(f2.name)}</b></div>
       </div>
       ${g.conquest ? `<p class="strat-help">🗺️ 失落世界征服：战团带当前编制出战，战后阵亡/重伤扣减编制（覆灭需重建）；增益券禁用、老兵只记战绩。点「重开」将按撤退败局结算伤亡。</p>` : ''}
-      ${stratScenarioOf(g) ? `<p class="strat-help">特殊规则：${esc(stratScenarioOf(g).ruleName)}${stratSnowOf(g) ? `<br><span class="strat-snowline">${stratSnowOf(g).icon} 第 ${Math.min(g.round, g.maxRounds || 6)} 轮天气：${stratSnowOf(g).name}（${stratSnowOf(g).desc}）</span>` : ''}${g.hardMode ? `<br>⚔ 困难模式：敌军全军耐伤+2 / 移动+1" / 命中+1，敌方传奇计策可放 2 次，AI 更抢点集火。${esc(stratScenarioOf(g).hardRuleName)}。首通限定徽章 ${esc(stratScenarioOf(g).hardBadge)}。` : ''}</p>` : ''}
+      ${stratScenarioOf(g) ? `<p class="strat-help">特殊规则：${esc(stratScenarioOf(g).ruleName)}${stratLimitedOf(g) && stratLimitedOf(g).rule === 'newyear' ? `<br><span class="strat-nyline">🕛 跨年倒计时：第 ${Math.min(g.round, 5)}/5 回合 · 每回合钟声我方各回 1 伤${g.round >= 5 ? ' · 🎆 零点烟火已齐射' : ' · 第 5 回合零点烟火齐射敌方各受 2 伤'}</span>` : ''}${stratSnowOf(g) ? `<br><span class="strat-snowline">${stratSnowOf(g).icon} 第 ${Math.min(g.round, g.maxRounds || 6)} 轮天气：${stratSnowOf(g).name}（${stratSnowOf(g).desc}）</span>` : ''}${g.hardMode ? `<br>⚔ 困难模式：敌军全军耐伤+2 / 移动+1" / 命中+1，敌方传奇计策可放 2 次，AI 更抢点集火。${esc(stratScenarioOf(g).hardRuleName)}。首通限定徽章 ${esc(stratScenarioOf(g).hardBadge)}。` : ''}</p>` : ''}
       <div class="strat-mapbox">
         <canvas id="strat-canvas" aria-label="战略地图"></canvas>
         <div class="strat-terrain-tip" id="strat-terrain-tip">地形：把指针移到地图上查看</div>
@@ -8877,9 +9009,11 @@ Object.assign(window.WH, module.exports);
         return true;
       }
       case 'strat-limited-start': {
-        ui.strategy = stratNewGame(null, null, { scenarioId: STRAT_LIMITED.id });
+        const lim = stratLimitedById(el && el.dataset ? el.dataset.id : null) || STRAT_LIMITED;
+        ui.strategy = stratNewGame(null, null, { scenarioId: lim.id });
         stratSel = null; stratTarget = null; stratCam = { x: 0, y: 0, z: 0.62 };
-        stratSave(); stratRefresh(); stratSfx('turn', { gap: 0 }); toast('🎄 雪夜防线开始，守住圣诞树！');
+        stratSave(); stratRefresh(); stratSfx('turn', { gap: 0 });
+        toast(lim.id === STRAT_LIMITED_NY.id ? '🎆 跨年钟声开始，守住中央钟楼！' : '🎄 雪夜防线开始，守住圣诞树！');
         return true;
       }
       case 'strat-campaign-next': {
@@ -9054,7 +9188,7 @@ Object.assign(window.WH, module.exports);
     legendaryPowers: LEGENDARY_POWERS, legendaryPowerOf, legendaryMods: stratLegendaryMods,
     useLegendaryStratagem: stratUseLegendaryStratagem, aiLegendaryWants: stratAiLegendaryWants,
     aiMaybeLegendary: stratAiMaybeLegendary, auraMoveBonus: stratAuraMoveBonus, auraOcBonus: stratAuraOcBonus,
-    campaignProgress: stratCampaignProgress, campaignUnlocked: stratCampaignUnlocked,
+    limiteds: STRAT_LIMITEDS, limitedById: stratLimitedById, limitedOf: stratLimitedOf, isLimited: stratIsLimited, limitedProgress: stratLimitedProgress, limitedRecord: stratLimitedRecord, nyRoundStart: stratNyRoundStart, limitedRoundAdvance: stratLimitedRoundAdvance, drawClock: stratDrawClock, campaignProgress: stratCampaignProgress, campaignUnlocked: stratCampaignUnlocked,
     campaignCurrentIdx: stratCampaignCurrentIdx, campaignRecord: stratCampaignRecord,
     campaignReset: stratCampaignReset, campaignHardUnlocked: stratCampaignHardUnlocked,
     legStratLimit: stratLegStratLimit, legStratRemaining: stratLegStratRemaining,
@@ -9707,7 +9841,8 @@ Object.assign(window.WH, module.exports);
     { id: 'title-warmaster', kind: 'title', icon: '👑', name: '战争大师', desc: '称号 · 指挥官 10 级可兑换', price: 100, levelReq: 10 },
     { id: 'title-ash-conqueror', kind: 'title', icon: '🏆✦', name: '灰烬征服者', desc: '终极称号 · 六关困难全通限定解锁（不可兑换）', price: 0, hardOnly: true },
     { id: 'badge-ash-conqueror', kind: 'badge', icon: '🏆✦', name: '灰烬征服者徽章', desc: '终极限定徽章 · 六关困难全通解锁', price: 0, hardOnly: true },
-    { id: 'badge-snowline-xmas', kind: 'badge', icon: '🎄✦', name: '平安夜限定徽章', desc: '平安夜限定 · 首通「雪夜防线」解锁（不可兑换）', price: 0, limitedOnly: true },
+    { id: 'badge-snowline-xmas', kind: 'badge', icon: '🎄✦', name: '平安夜限定徽章', desc: '平安夜限定 · 首通「雪夜防线」解锁（不可兑换）', price: 0, limitedOnly: true, limitedName: '雪夜防线' },
+    { id: 'badge-newyear-bell', kind: 'badge', icon: '🎆✦', name: '2027 跨年限定徽章', desc: '跨年限定 · 首通「跨年钟声」解锁（不可兑换）', price: 0, limitedOnly: true, limitedName: '跨年钟声' },
     { id: 'title-lost-world', kind: 'title', icon: '👑', name: '失落世界征服者', desc: '终局称号 · 征服失落世界全部 10 个区域解锁（不可兑换）', price: 0, conquestOnly: true },
     { id: 'badge-lost-world', kind: 'badge', icon: '🗺️✦', name: '灰烬之冠徽章', desc: '终局限定徽章 · 全图征服解锁（不可兑换）', price: 0, conquestOnly: true },
     { id: 'badge-skull', kind: 'badge', icon: '💀', name: '颅骨徽章', desc: '展示徽章', price: 60 },
@@ -10245,9 +10380,12 @@ Object.assign(window.WH, module.exports);
       if (g.rosterInfo && g.rosterInfo.mode === 'army') m.stats.armyWins += 1;
       if (campaignRec && campaignRec.firstClear) { coins += 50; xp += 80; }
       if (g.limitedResult && g.limitedResult.firstClear) {
-        coins += STRAT_LIMITED.firstClearCoins; xp += STRAT_LIMITED.firstClearXp;
-        if (m.owned.indexOf('badge-snowline-xmas') < 0) m.owned.push('badge-snowline-xmas');
-        setTimeout(() => metaPop('🎄✦', '平安夜限定徽章解锁', '雪夜防线首通 · 圣诞树的灯还亮着'), 700);
+        const lim2 = stratLimitedById(g.limitedResult.id) || stratLimitedOf(g) || STRAT_LIMITED;
+        coins += lim2.firstClearCoins; xp += lim2.firstClearXp;
+        const badgeId = lim2.id === STRAT_LIMITED_NY.id ? 'badge-newyear-bell' : 'badge-snowline-xmas';
+        if (m.owned.indexOf(badgeId) < 0) m.owned.push(badgeId);
+        setTimeout(() => metaPop(lim2.id === STRAT_LIMITED_NY.id ? '🎆✦' : '🎄✦', lim2.badge + ' 徽章解锁',
+          lim2.id === STRAT_LIMITED_NY.id ? '跨年钟声首通 · 零点钟声准时响起' : '雪夜防线首通 · 圣诞树的灯还亮着'), 700);
       }
       if (campaignRec && campaignRec.firstHardClear) { coins += 100; xp += 120; }
       if (g.conquestResult && g.conquestResult.finalFirst) {
@@ -10355,7 +10493,7 @@ Object.assign(window.WH, module.exports);
     if (!item) return { ok: false, msg: '商品不存在' };
     if (item.kind !== 'item' && m.owned.indexOf(item.id) >= 0) return { ok: false, msg: '已拥有' };
     if (item.hardOnly) return { ok: false, msg: '困难全通限定解锁，不可兑换' };
-    if (item.limitedOnly) return { ok: false, msg: '平安夜限定首通解锁，不可兑换' };
+    if (item.limitedOnly) return { ok: false, msg: (item.limitedName || '限定关卡') + '首通解锁，不可兑换' };
     if (item.conquestOnly) return { ok: false, msg: '失落世界全图征服解锁，不可兑换' };
     if (item.levelReq && metaLevelOf(m.xp) < item.levelReq) return { ok: false, msg: `需要指挥官 ${item.levelReq} 级` };
     if (m.coins < item.price) return { ok: false, msg: `荣誉币不足（需 ${item.price}，现有 ${m.coins}）` };
@@ -10598,7 +10736,7 @@ Object.assign(window.WH, module.exports);
       if (owned && item.kind !== 'badge')
         btnHtml = `<button class="btn ${equipped ? '' : 'primary'}" data-action="meta-equip" data-id="${item.id}">${equipped ? (item.kind === 'title' ? '已装备' : '卸下') : '装备'}</button>`;
       else if (owned) btnHtml = `<button class="btn" disabled>已拥有</button>`;
-      else btnHtml = `<button class="btn primary" data-action="meta-buy" data-id="${item.id}" ${locked || m.coins < item.price ? 'disabled' : ''}>${item.hardOnly && !owned ? '六关困难全通解锁' : item.limitedOnly && !owned ? '雪夜防线首通解锁' : item.conquestOnly && !owned ? '全图征服解锁' : locked ? `Lv.${item.levelReq} 解锁` : item.price + ' 荣誉币'}</button>`;
+      else btnHtml = `<button class="btn primary" data-action="meta-buy" data-id="${item.id}" ${locked || m.coins < item.price ? 'disabled' : ''}>${item.hardOnly && !owned ? '六关困难全通解锁' : item.limitedOnly && !owned ? (item.limitedName || '限定关卡') + '首通解锁' : item.conquestOnly && !owned ? '全图征服解锁' : locked ? `Lv.${item.levelReq} 解锁` : item.price + ' 荣誉币'}</button>`;
       return `<div class="meta-shop-item">
         <span class="ma-icon">${item.icon}</span>
         <span class="ma-main"><b>${esc(item.name)}${item.kind === 'item' ? ` <span class="tiny muted">持有 ×${count}</span>` : ''}${equipped ? ' <span class="meta-vet-badge">已装备</span>' : ''}</b>
@@ -10640,15 +10778,15 @@ Object.assign(window.WH, module.exports);
       </div>
       ${taskSectionHtml()}
       <h2 class="strat-sec">战役限定徽章</h2>
-      <p class="strat-help">普通通关得普通徽章；每关普通通关后解锁困难，困难首通得金色限定徽章（额外 100 荣誉币 + 120 经验），六关困难全通解锁终极称号「灰烬征服者」（额外 300 荣誉币 + 300 经验）。困难失败不影响普通进度与普通连胜。平安夜限定「雪夜防线」首通另有限定徽章 🎄✦ 平安夜限定 + 100 荣誉币 + 80 经验（只发一次，入口在战略地图设置页）。</p>
+      <p class="strat-help">普通通关得普通徽章；每关普通通关后解锁困难，困难首通得金色限定徽章（额外 100 荣誉币 + 120 经验），六关困难全通解锁终极称号「灰烬征服者」（额外 300 荣誉币 + 300 经验）。困难失败不影响普通进度与普通连胜。平安夜限定「雪夜防线」与跨年限定「跨年钟声」首通各有限定徽章（🎄✦ 平安夜限定 / 🎆✦ 2027 跨年限定）+ 100 荣誉币 + 80 经验（只发一次，入口在战略地图设置页）。</p>
       <div class="strat-campaign-sum">${(() => { const cp = stratCampaignProgress(); return STRAT_SCENARIOS.map(sc => {
         const hc = (cp.hardCleared || []).indexOf(sc.id) >= 0;
         const nc = cp.cleared.indexOf(sc.id) >= 0;
         return `<span class="${hc ? 'hard-badge' : ''}">${hc ? esc(sc.hardBadge) : nc ? '⚔ ' + esc(sc.name) + ' · 困难待挑战' : '🔒 ' + esc(sc.name) + ' · 困难未解锁'}</span>`;
       }).join('') + (cp.completedHardAll ? '<span class="hard-badge">🏆✦ 灰烬征服者 · 终极限定</span>' : '')
-        + (() => { const lp = stratLimitedProgress(); return lp.cleared[STRAT_LIMITED.id]
-          ? '<span class="hard-badge">' + esc(STRAT_LIMITED.badge) + ' · 雪夜防线首通</span>'
-          : '<span>🎄 雪夜防线 · 平安夜限定待首通</span>'; })()
+        + (() => { const lp = stratLimitedProgress(); return STRAT_LIMITEDS.map(lim => lp.cleared[lim.id]
+          ? '<span class="hard-badge">' + esc(lim.badge) + ' · 首通</span>'
+          : '<span>' + esc(lim.name) + ' 待首通</span>').join(''); })()
         + (() => { const cs = conquestState(); const n = conqConqueredCount(cs);
             return n >= CONQ_REGIONS.length ? '<span class="hard-badge">👑 失落世界征服者 · 全图征服</span>'
               : '<span>🗺️ 失落世界征服 ' + n + '/' + CONQ_REGIONS.length + ' 区域</span>'; })(); })()}</div>
